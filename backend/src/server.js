@@ -1,10 +1,13 @@
 import "dotenv/config";
 import express from "express";
 import connectDB from "./config/db.js";
+import taskRoutes from "./routes/taskroutes.js";
 
 const app = express();
 
 app.use(express.json());
+
+app.use("/api/tasks", taskRoutes);
 
 const PORT = process.env.PORT || 3000;
 
