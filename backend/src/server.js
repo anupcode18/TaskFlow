@@ -1,29 +1,23 @@
+import "dotenv/config";
 import express from "express";
+import connectDB from "./config/db.js";
 
-// Create an Express application
 const app = express();
 
-// Define server port
-const PORT = 3000;
-
-// middleware 
 app.use(express.json());
 
-// Create a basic route
+const PORT = process.env.PORT || 3000;
+
 app.get("/", (req, res) => {
-    res.send("Welcome to TaskFlow API!");
+    res.send("TaskFlow API is running!");
 });
 
-app.post("/test", (req, res) => {
-    console.log(req.body);
+const startServer = async () => {
+    await connectDB();
 
-    res.json({
-        message: "Data received successfully",
-        receivedData: req.body
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
     });
-});
+};
 
-// Start the server
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+startServer();
