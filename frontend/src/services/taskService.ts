@@ -13,3 +13,38 @@ export const getTasks = async (): Promise<Task[]> => {
 
   return result.data;
 };
+
+export const createTask = async (
+  task: Pick<Task, "title" | "description" | "priority">,
+): Promise<Task> => {
+  const response = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(task),
+  });
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to create task");
+  }
+
+  return result.data;
+};
+
+export const updateTask = async (
+  id: string,
+  updates: Partial<Pick<Task, "title" | "description" | "priority" | "status">>,
+): Promise<Task> => {
+  const response = await fetch(`${API_URL}/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updates),
+  });
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to update task");
+  }
+
+  return result.data;
+};
