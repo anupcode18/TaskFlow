@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { createTask, getTasks, updateTask } from "./services/taskService";
+import {
+  createTask,
+  deleteTask,
+  getTasks,
+  updateTask,
+} from "./services/taskService";
 import { useTheme } from "./theme";
 import type { Task } from "./types/task";
 import "./App.css";
@@ -33,6 +38,14 @@ function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [actionFeedback, setActionFeedback] = useState<{
+    message: string;
+    isError: boolean;
+  } | null>(null);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -136,12 +149,32 @@ function App() {
       setTasks((current) =>
         current.map((item) => (item._id === updated._id ? updated : item)),
       );
+      setActionFeedback({
+        message: status === "completed" ? "Task completed." : "Task marked pending.",
+        isError: false,
+      });
     } catch (error) {
       console.error(error);
+      setActionFeedback({
+        message: error instanceof Error ? error.message : "Could not update task.",
+        isError: true,
+      });
     }
   };
 
-  const handleCreateTask = async (event: FormEvent<HTMLFormElement>) => {
+  const openAddTask = () => {
+    setEditingTask(null);
+    setFormError("");
+    setModalOpen(true);
+  };
+
+  const openEditTask = (task: Task) => {
+    setEditingTask(task);
+    setFormError("");
+    setModalOpen(true);
+  };
+
+  const handleSaveTask = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
@@ -157,14 +190,51 @@ function App() {
     setSaving(true);
     setFormError("");
     try {
-      const created = await createTask({ title, description, priority });
-      setTasks((current) => [created, ...current]);
+      if (editingTask) {
+        const updated = await updateTask(editingTask._id, {
+          title,
+          description,
+          priority,
+        });
+        setTasks((current) =>
+          current.map((task) => (task._id === updated._id ? updated : task)),
+        );
+        setActionFeedback({ message: "Task saved.", isError: false });
+      } else {
+        const created = await createTask({ title, description, priority });
+        setTasks((current) => [created, ...current]);
+        setActionFeedback({ message: "Task added.", isError: false });
+      }
+
       setModalOpen(false);
+      setEditingTask(null);
       formElement.reset();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not add task");
+      setFormError(error instanceof Error ? error.message : "Could not save task");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeleteTask = async () => {
+    if (!deletingTask) return;
+
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await deleteTask(deletingTask._id);
+      setTasks((current) =>
+        current.filter((task) => task._id !== deletingTask._id),
+      );
+      setActionFeedback({ message: "Task deleted.", isError: false });
+      setDeletingTask(null);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not delete task.";
+      setDeleteError(message);
+      console.error(error);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -310,7 +380,7 @@ function App() {
           <button
             className="add-task-button"
             type="button"
-            onClick={() => setModalOpen(true)}
+            onClick={openAddTask}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -449,13 +519,37 @@ function App() {
                       day: "numeric",
                     }).format(new Date(task.createdAt))}
                   </time>
-                  <button className="row-menu" type="button" aria-label={`More actions for ${task.title}`}>
-                    <svg viewBox="0 0 20 20" aria-hidden="true">
-                      <circle cx="10" cy="4" r="1" />
-                      <circle cx="10" cy="10" r="1" />
-                      <circle cx="10" cy="16" r="1" />
-                    </svg>
-                  </button>
+                  <details className="task-actions">
+                    <summary className="row-menu" aria-label={`Actions for ${task.title}`}>
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <circle cx="10" cy="4" r="1" />
+                        <circle cx="10" cy="10" r="1" />
+                        <circle cx="10" cy="16" r="1" />
+                      </svg>
+                    </summary>
+                    <div className="task-action-menu">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          openEditTask(task);
+                        }}
+                      >
+                        Edit task
+                      </button>
+                      <button
+                        className="delete-action"
+                        type="button"
+                        onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          setDeleteError("");
+                          setDeletingTask(task);
+                        }}
+                      >
+                        Delete task
+                      </button>
+                    </div>
+                  </details>
                 </div>
               ))}
             </div>
@@ -521,23 +615,43 @@ function App() {
           >
             <header>
               <div>
-                <span>New task</span>
-                <h2 id="add-task-title">Add Task</h2>
+                <span>{editingTask ? "Update task" : "New task"}</span>
+                <h2 id="add-task-title">{editingTask ? "Edit Task" : "Add Task"}</h2>
               </div>
-              <button type="button" aria-label="Close" onClick={() => setModalOpen(false)}>×</button>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingTask(null);
+                }}
+              >
+                ×
+              </button>
             </header>
-            <form onSubmit={handleCreateTask}>
+            <form onSubmit={handleSaveTask}>
               <label>
                 Title
-                <input name="title" type="text" placeholder="What needs to be done?" autoFocus />
+                <input
+                  name="title"
+                  type="text"
+                  placeholder="What needs to be done?"
+                  defaultValue={editingTask?.title ?? ""}
+                  autoFocus
+                />
               </label>
               <label>
                 Description
-                <textarea name="description" rows={3} placeholder="Add context" />
+                <textarea
+                  name="description"
+                  rows={3}
+                  placeholder="Add context"
+                  defaultValue={editingTask?.description ?? ""}
+                />
               </label>
               <label>
                 Priority
-                <select name="priority" defaultValue="medium">
+                <select name="priority" defaultValue={editingTask?.priority ?? "medium"}>
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
                   <option value="high">High</option>
@@ -545,15 +659,94 @@ function App() {
               </label>
               {formError && <p className="form-error" role="alert">{formError}</p>}
               <footer>
-                <button type="button" className="secondary-button" onClick={() => setModalOpen(false)}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    setModalOpen(false);
+                    setEditingTask(null);
+                  }}
+                >
                   Cancel
                 </button>
                 <button type="submit" className="primary-button" disabled={saving}>
-                  {saving ? "Adding..." : "Add task"}
+                  {saving
+                    ? editingTask
+                      ? "Saving..."
+                      : "Adding..."
+                    : editingTask
+                      ? "Save changes"
+                      : "Add task"}
                 </button>
               </footer>
             </form>
           </section>
+        </div>
+      )}
+
+      {deletingTask && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => {
+            if (!deleting) setDeletingTask(null);
+          }}
+        >
+          <section
+            className="task-modal confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-task-title"
+            aria-describedby="delete-task-description"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header>
+              <div>
+                <span>Delete task</span>
+                <h2 id="delete-task-title">Delete “{deletingTask.title}”?</h2>
+              </div>
+            </header>
+            <div className="confirm-content">
+              <p id="delete-task-description">
+                This removes the task permanently. You can’t undo this action.
+              </p>
+              {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+              <footer>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={deleting}
+                  onClick={() => setDeletingTask(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="danger-button"
+                  disabled={deleting}
+                  onClick={handleDeleteTask}
+                >
+                  {deleting ? "Deleting..." : "Delete task"}
+                </button>
+              </footer>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {actionFeedback && (
+        <div
+          className={`action-toast ${actionFeedback.isError ? "is-error" : ""}`}
+          role={actionFeedback.isError ? "alert" : "status"}
+        >
+          <span>{actionFeedback.message}</span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setActionFeedback(null)}
+          >
+            ×
+          </button>
         </div>
       )}
     </main>

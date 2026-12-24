@@ -48,3 +48,12 @@ export const updateTask = async (
 
   return result.data;
 };
+
+export const deleteTask = async (id: string): Promise<void> => {
+  const response = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+  const result: { message?: string } = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to delete task");
+  }
+};
