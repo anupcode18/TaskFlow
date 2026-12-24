@@ -446,7 +446,7 @@ function App() {
             </svg>
           </button>
 
-          <button className="icon-button" type="button" aria-label="Settings">
+          <button className="icon-button settings-button" type="button" aria-label="Settings">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6V20a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L7.6 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 6.4 14h-.2v-2.6h.2A1.7 1.7 0 0 0 8 10.4a1.7 1.7 0 0 0-.3-1.9l-.1-.1L9.4 6.6l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 12.4 5v-.2H15V5a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14H21a1.7 1.7 0 0 0-1.6 1Z" />
@@ -814,7 +814,9 @@ function App() {
                   >
                     <span>{cell.day}</span>
                     {cell.dueCount > 0 && (
-                      <span className="calendar-day-indicator" aria-hidden="true" />
+                      <span className="calendar-day-indicator" aria-hidden="true">
+                        {cell.dueCount}
+                      </span>
                     )}
                   </button>
                 ) : (
