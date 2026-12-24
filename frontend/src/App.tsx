@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  createProject,
   createTask,
   deleteTask,
+  getProjects,
   getTasks,
   updateTask,
 } from "./services/taskService";
 import { useTheme } from "./theme";
-import type { Task } from "./types/task";
+import type { Project, Task } from "./types/task";
 import "./App.css";
 
-const projects = [
-  { name: "Website Refresh", meta: "UX and engineering", progress: 78, color: "blue" },
-  { name: "Mobile Redesign", meta: "Design system", progress: 62, color: "violet" },
-  { name: "Launch Checklist", meta: "Release prep", progress: 46, color: "green" },
-];
+const projectColors = ["blue", "violet", "green"];
 
 const navigation = [
   { label: "Dashboard", href: "#dashboard" },
@@ -22,9 +20,21 @@ const navigation = [
   { label: "Calendar", href: "#calendar" },
 ];
 
+function getTaskProjectId(project: Task["project"]) {
+  return typeof project === "string" ? project : project?._id ?? "";
+}
+
+function getTaskProjectName(project: Task["project"], projects: Project[]) {
+  if (typeof project === "string") {
+    return projects.find((item) => item._id === project)?.name;
+  }
+  return project?.name;
+}
+
 function App() {
   const { theme, toggleTheme } = useTheme();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -38,6 +48,9 @@ function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [savingProject, setSavingProject] = useState(false);
+  const [projectFormError, setProjectFormError] = useState("");
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -47,13 +60,17 @@ function App() {
     isError: boolean;
   } | null>(null);
 
-  const loadTasks = useCallback(async () => {
+  const loadDashboardData = useCallback(async () => {
     try {
-      const data = await getTasks();
-      setTasks(data);
+      const [taskData, projectData] = await Promise.all([
+        getTasks(),
+        getProjects(),
+      ]);
+      setTasks(taskData);
+      setProjects(projectData);
       setError("");
     } catch (error) {
-      setError("Could not load tasks");
+      setError("Could not load dashboard data");
       console.error(error);
     } finally {
       setLoading(false);
@@ -65,11 +82,17 @@ function App() {
 
     const loadInitialTasks = async () => {
       try {
-        const data = await getTasks();
-        if (active) setTasks(data);
+        const [taskData, projectData] = await Promise.all([
+          getTasks(),
+          getProjects(),
+        ]);
+        if (active) {
+          setTasks(taskData);
+          setProjects(projectData);
+        }
       } catch (error) {
         if (active) {
-          setError("Could not load tasks");
+          setError("Could not load dashboard data");
           console.error(error);
         }
       } finally {
@@ -92,7 +115,7 @@ function App() {
   if (loading) {
     return (
       <main className="app-loading" role="status" aria-live="polite">
-        Loading tasks...
+        Loading your workspace...
       </main>
     );
   }
@@ -106,7 +129,7 @@ function App() {
           onClick={() => {
             setLoading(true);
             setError("");
-            void loadTasks();
+            void loadDashboardData();
           }}
         >
           Try again
@@ -138,7 +161,10 @@ function App() {
       pendingCount > 0 || !hideCompleted || task.status !== "completed";
     const matchesSearch =
       task.title.toLowerCase().includes(search.toLowerCase()) ||
-      task.description.toLowerCase().includes(search.toLowerCase());
+      task.description.toLowerCase().includes(search.toLowerCase()) ||
+      (getTaskProjectName(task.project, projects) ?? "")
+        .toLowerCase()
+        .includes(search.toLowerCase());
     return matchesFilter && matchesCompleted && matchesSearch;
   });
 
@@ -181,6 +207,7 @@ function App() {
     const title = String(form.get("title") || "").trim();
     const description = String(form.get("description") || "").trim();
     const priority = String(form.get("priority") || "medium") as Task["priority"];
+    const project = String(form.get("project") || "") || null;
 
     if (!title) {
       setFormError("Add a task title.");
@@ -195,13 +222,14 @@ function App() {
           title,
           description,
           priority,
+          project,
         });
         setTasks((current) =>
           current.map((task) => (task._id === updated._id ? updated : task)),
         );
         setActionFeedback({ message: "Task saved.", isError: false });
       } else {
-        const created = await createTask({ title, description, priority });
+        const created = await createTask({ title, description, priority, project });
         setTasks((current) => [created, ...current]);
         setActionFeedback({ message: "Task added.", isError: false });
       }
@@ -213,6 +241,35 @@ function App() {
       setFormError(error instanceof Error ? error.message : "Could not save task");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateProject = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const name = String(form.get("name") || "").trim();
+    const description = String(form.get("description") || "").trim();
+
+    if (!name) {
+      setProjectFormError("Add a project name.");
+      return;
+    }
+
+    setSavingProject(true);
+    setProjectFormError("");
+    try {
+      const project = await createProject({ name, description });
+      setProjects((current) => [project, ...current]);
+      setProjectModalOpen(false);
+      setActionFeedback({ message: "Project created.", isError: false });
+      formElement.reset();
+    } catch (error) {
+      setProjectFormError(
+        error instanceof Error ? error.message : "Could not create project.",
+      );
+    } finally {
+      setSavingProject(false);
     }
   };
 
@@ -396,7 +453,7 @@ function App() {
             <span>Total Projects</span>
             <strong>{projects.length}</strong>
           </div>
-          <small>Sample project milestones</small>
+          <small>Projects in this workspace</small>
         </a>
         <a className="kpi-card kpi-violet" href="#tasks">
           <div>
@@ -490,9 +547,13 @@ function App() {
                   <div className="task-copy">
                     <h3>{task.title}</h3>
                     <p>{task.description || "No description added"}</p>
-                    {(task.project || task.tags?.length) && (
+                    {(getTaskProjectName(task.project, projects) || task.tags?.length) && (
                       <div className="task-metadata">
-                        {task.project && <span className="project-tag">{task.project}</span>}
+                        {getTaskProjectName(task.project, projects) && (
+                          <span className="project-tag">
+                            {getTaskProjectName(task.project, projects)}
+                          </span>
+                        )}
                         {task.tags?.map((tag) => (
                           <span className="task-tag" key={tag}>{tag}</span>
                         ))}
@@ -560,37 +621,78 @@ function App() {
           <article className="panel project-panel">
             <header className="panel-header">
               <div>
-                <span className="panel-kicker">Sample milestones</span>
+                <span className="panel-kicker">Your workspace</span>
                 <h2>Project Progress</h2>
               </div>
-              <a href="#projects">View all</a>
+              <button
+                className="panel-action"
+                type="button"
+                onClick={() => {
+                  setProjectFormError("");
+                  setProjectModalOpen(true);
+                }}
+              >
+                <span aria-hidden="true">+</span> New project
+              </button>
             </header>
-            <div className="project-list">
-              {projects.map((project) => (
-                <div className="project-item" key={project.name}>
-                  <span className={`project-icon ${project.color}`} aria-hidden="true">
-                    {project.name.charAt(0)}
-                  </span>
-                  <div className="project-content">
-                    <div className="project-title">
-                      <strong>{project.name}</strong>
-                      <span>{project.progress}%</span>
+            {projects.length === 0 ? (
+              <div className="project-empty">
+                <p>No projects yet. Create one to group related tasks.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProjectFormError("");
+                    setProjectModalOpen(true);
+                  }}
+                >
+                  Create your first project
+                </button>
+              </div>
+            ) : (
+              <div className="project-list">
+                {projects.map((project, index) => {
+                  const linkedTasks = tasks.filter(
+                    (task) => getTaskProjectId(task.project) === project._id,
+                  );
+                  const completedProjectTasks = linkedTasks.filter(
+                    (task) => task.status === "completed",
+                  ).length;
+                  const progress = linkedTasks.length
+                    ? Math.round((completedProjectTasks / linkedTasks.length) * 100)
+                    : 0;
+                  const color = projectColors[index % projectColors.length];
+
+                  return (
+                    <div className="project-item" key={project._id}>
+                      <span className={`project-icon ${color}`} aria-hidden="true">
+                        {project.name.charAt(0)}
+                      </span>
+                      <div className="project-content">
+                        <div className="project-title">
+                          <strong>{project.name}</strong>
+                          <span>{progress}%</span>
+                        </div>
+                        <p>
+                          {project.description ||
+                            `${linkedTasks.length} ${linkedTasks.length === 1 ? "task" : "tasks"}`}
+                        </p>
+                        <div
+                          className="progress-track"
+                          role="progressbar"
+                          aria-label={`${project.name} task completion`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={progress}
+                          aria-valuetext={`${completedProjectTasks} of ${linkedTasks.length} tasks completed`}
+                        >
+                          <span className={color} style={{ width: `${progress}%` }} />
+                        </div>
+                      </div>
                     </div>
-                    <p>{project.meta}</p>
-                    <div
-                      className="progress-track"
-                      role="progressbar"
-                      aria-label={`${project.name} progress`}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={project.progress}
-                    >
-                      <span className={project.color} style={{ width: `${project.progress}%` }} />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </article>
 
           <article className="panel upcoming-panel" id="calendar">
@@ -657,6 +759,20 @@ function App() {
                   <option value="high">High</option>
                 </select>
               </label>
+              <label>
+                Project
+                <select
+                  name="project"
+                  defaultValue={getTaskProjectId(editingTask?.project)}
+                >
+                  <option value="">No project</option>
+                  {projects.map((project) => (
+                    <option value={project._id} key={project._id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {formError && <p className="form-error" role="alert">{formError}</p>}
               <footer>
                 <button
@@ -677,6 +793,81 @@ function App() {
                     : editingTask
                       ? "Save changes"
                       : "Add task"}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {projectModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onMouseDown={() => {
+            if (!savingProject) setProjectModalOpen(false);
+          }}
+        >
+          <section
+            className="task-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-project-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header>
+              <div>
+                <span>Workspace</span>
+                <h2 id="create-project-title">New project</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                disabled={savingProject}
+                onClick={() => setProjectModalOpen(false)}
+              >
+                ×
+              </button>
+            </header>
+            <form onSubmit={handleCreateProject}>
+              <label>
+                Project name
+                <input
+                  name="name"
+                  type="text"
+                  maxLength={100}
+                  placeholder="For example, Website refresh"
+                  autoFocus
+                  required
+                />
+              </label>
+              <label>
+                Description
+                <textarea
+                  name="description"
+                  rows={3}
+                  maxLength={500}
+                  placeholder="What is this project about?"
+                />
+              </label>
+              {projectFormError && (
+                <p className="form-error" role="alert">{projectFormError}</p>
+              )}
+              <footer>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={savingProject}
+                  onClick={() => setProjectModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={savingProject}
+                >
+                  {savingProject ? "Creating..." : "Create project"}
                 </button>
               </footer>
             </form>

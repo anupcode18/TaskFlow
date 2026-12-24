@@ -378,6 +378,26 @@
   text-decoration: none;
 }
 
+.panel-action {
+  min-height: 30px;
+  border: 1px solid #dfe5ef;
+  border-radius: 7px;
+  padding: 0 9px;
+  color: #315fd1;
+  background: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.panel-action span {
+  margin-right: 2px;
+  font-size: 14px;
+  vertical-align: -1px;
+}
+
 .task-list {
   display: flex;
   flex-direction: column;
@@ -647,6 +667,34 @@
   flex-direction: column;
   gap: 13px;
   padding: 12px 14px 14px;
+}
+
+.project-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 17px 14px;
+}
+
+.project-empty p {
+  margin: 0;
+  color: #7d8798;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.project-empty button {
+  min-height: 32px;
+  border: 0;
+  border-radius: 7px;
+  padding: 0 10px;
+  color: #ffffff;
+  background: #4775ef;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
 }
 
 .project-item {
@@ -1220,7 +1268,8 @@ summary:focus-visible {
 [data-theme="dark"] .task-modal textarea,
 [data-theme="dark"] .task-modal select,
 [data-theme="dark"] .secondary-button,
-[data-theme="dark"] .task-action-menu {
+[data-theme="dark"] .task-action-menu,
+[data-theme="dark"] .panel-action {
   border-color: var(--border);
   background-color: var(--surface);
 }
@@ -1267,6 +1316,7 @@ summary:focus-visible {
 [data-theme="dark"] .task-row time,
 [data-theme="dark"] .project-title span,
 [data-theme="dark"] .project-content p,
+[data-theme="dark"] .project-empty p,
 [data-theme="dark"] .upcoming-panel p,
 [data-theme="dark"] .task-modal label,
 [data-theme="dark"] .confirm-content > p,
@@ -1276,6 +1326,7 @@ summary:focus-visible {
 
 [data-theme="dark"] .date-context span:first-child,
 [data-theme="dark"] .panel-header > a,
+[data-theme="dark"] .panel-action,
 [data-theme="dark"] .empty-state button,
 [data-theme="dark"] .task-modal header span {
   color: var(--accent-text);

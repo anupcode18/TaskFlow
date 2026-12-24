@@ -1,15 +1,41 @@
 import Task from "../models/task.js";
+import Project from "../models/project.js";
+import mongoose from "mongoose";
 
 // Create a task
 export const createTask = async (req, res) => {
   try {
-    const { title, description, priority } = req.body;
+    const { title, description, priority, project } = req.body ?? {};
+
+    if (
+      project !== undefined &&
+      project !== null &&
+      project !== "" &&
+      (typeof project !== "string" || !mongoose.isValidObjectId(project))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid project ID",
+      });
+    }
+
+    if (
+      project &&
+      !(await Project.exists({ _id: project }))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Project not found",
+      });
+    }
 
     const task = await Task.create({
       title,
       description,
       priority,
+      project: project || null,
     });
+    await task.populate("project", "name");
 
     res.status(201).json({
       success: true,
@@ -27,7 +53,9 @@ export const createTask = async (req, res) => {
 // Get all tasks
 export const getTasks = async (req, res) => {
   try {
-    const tasks = await Task.find().sort({ createdAt: -1 });
+    const tasks = await Task.find()
+      .populate("project", "name")
+      .sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
@@ -45,7 +73,7 @@ export const getTasks = async (req, res) => {
 // Get one task
 export const getTaskById = async (req, res) => {
   try {
-    const task = await Task.findById(req.params.id);
+    const task = await Task.findById(req.params.id).populate("project", "name");
 
     if (!task) {
       return res.status(404).json({
@@ -69,10 +97,10 @@ export const getTaskById = async (req, res) => {
 // Update a task
 export const updateTask = async (req, res) => {
   try {
-    const allowedFields = ["title", "description", "priority", "status"];
+    const allowedFields = ["title", "description", "priority", "status", "project"];
 
     const updateData = Object.fromEntries(
-      Object.entries(req.body).filter(
+      Object.entries(req.body ?? {}).filter(
         ([key, value]) => allowedFields.includes(key) && value !== undefined,
       ),
     );
@@ -84,6 +112,31 @@ export const updateTask = async (req, res) => {
       });
     }
 
+    if (Object.prototype.hasOwnProperty.call(updateData, "project")) {
+      if (updateData.project === "") {
+        updateData.project = null;
+      } else if (
+        updateData.project !== null &&
+        (typeof updateData.project !== "string" ||
+          !mongoose.isValidObjectId(updateData.project))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid project ID",
+        });
+      }
+
+      if (
+        updateData.project &&
+        !(await Project.exists({ _id: updateData.project }))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Project not found",
+        });
+      }
+    }
+
     const updatedTask = await Task.findByIdAndUpdate(
       req.params.id,
       { $set: updateData },
@@ -91,7 +144,7 @@ export const updateTask = async (req, res) => {
         new: true,
         runValidators: true,
       },
-    );
+    ).populate("project", "name");
 
     if (!updatedTask) {
       return res.status(404).json({

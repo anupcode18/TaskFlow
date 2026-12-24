@@ -24,6 +24,12 @@ const taskSchema = new mongoose.Schema(
             enum: ["pending", "completed"],
             default: "pending",
         },
+
+        project: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Project",
+            default: null,
+        },
     },
     {
         timestamps: true,
