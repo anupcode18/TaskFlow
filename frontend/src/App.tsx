@@ -31,6 +31,24 @@ function getTaskProjectName(project: Task["project"], projects: Project[]) {
   return project?.name;
 }
 
+function getDateKey(date: Date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function formatDateKey(
+  dateKey: string,
+  options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" },
+) {
+  return new Intl.DateTimeFormat(
+    undefined,
+    options,
+  ).format(new Date(`${dateKey}T12:00:00`));
+}
+
 function App() {
   const { theme, toggleTheme } = useTheme();
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -44,6 +62,11 @@ function App() {
   const [activeRoute, setActiveRoute] = useState(
     window.location.hash || "#dashboard",
   );
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
+  const [selectedDate, setSelectedDate] = useState(() => getDateKey(new Date()));
   const [hideCompleted, setHideCompleted] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -150,11 +173,29 @@ function App() {
       : now.getHours() < 17
         ? "Good afternoon"
         : "Good evening";
-  const localDate = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
+  const localDate = getDateKey(now);
+  const calendarYear = calendarMonth.getFullYear();
+  const calendarMonthIndex = calendarMonth.getMonth();
+  const firstWeekday = (new Date(calendarYear, calendarMonthIndex, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(calendarYear, calendarMonthIndex + 1, 0).getDate();
+  const calendarCellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+  const calendarCells = Array.from({ length: calendarCellCount }, (_, index) => {
+    const day = index - firstWeekday + 1;
+    if (day < 1 || day > daysInMonth) return null;
+
+    const dateKey = getDateKey(new Date(calendarYear, calendarMonthIndex, day));
+    const dueCount = tasks.filter(
+      (task) => task.dueDate?.slice(0, 10) === dateKey,
+    ).length;
+    return { day, dateKey, dueCount };
+  });
+  const calendarTitle = new Intl.DateTimeFormat(undefined, {
+    month: "long",
+    year: "numeric",
+  }).format(calendarMonth);
+  const selectedDateTasks = tasks.filter(
+    (task) => task.dueDate?.slice(0, 10) === selectedDate,
+  );
   const visibleTasks = tasks.filter((task) => {
     const matchesFilter = filter === "all" || task.status === filter;
     const matchesCompleted =
@@ -208,6 +249,7 @@ function App() {
     const description = String(form.get("description") || "").trim();
     const priority = String(form.get("priority") || "medium") as Task["priority"];
     const project = String(form.get("project") || "") || null;
+    const dueDate = String(form.get("dueDate") || "") || null;
 
     if (!title) {
       setFormError("Add a task title.");
@@ -223,13 +265,20 @@ function App() {
           description,
           priority,
           project,
+          dueDate,
         });
         setTasks((current) =>
           current.map((task) => (task._id === updated._id ? updated : task)),
         );
         setActionFeedback({ message: "Task saved.", isError: false });
       } else {
-        const created = await createTask({ title, description, priority, project });
+        const created = await createTask({
+          title,
+          description,
+          priority,
+          project,
+          dueDate,
+        });
         setTasks((current) => [created, ...current]);
         setActionFeedback({ message: "Task added.", isError: false });
       }
@@ -271,6 +320,16 @@ function App() {
     } finally {
       setSavingProject(false);
     }
+  };
+
+  const changeCalendarMonth = (amount: number) => {
+    const nextMonth = new Date(
+      calendarYear,
+      calendarMonthIndex + amount,
+      1,
+    );
+    setCalendarMonth(nextMonth);
+    setSelectedDate(getDateKey(nextMonth));
   };
 
   const handleDeleteTask = async () => {
@@ -573,12 +632,17 @@ function App() {
                   <span className={`priority priority-${task.priority}`}>
                     {task.priority}
                   </span>
-                  <time dateTime={task.createdAt}>
-                    Created{" "}
-                    {new Intl.DateTimeFormat(undefined, {
-                      month: "short",
-                      day: "numeric",
-                    }).format(new Date(task.createdAt))}
+                  <time
+                    className={
+                      task.dueDate && task.dueDate.slice(0, 10) < localDate
+                        ? "is-overdue"
+                        : ""
+                    }
+                    dateTime={task.dueDate ?? task.createdAt}
+                  >
+                    {task.dueDate
+                      ? `${task.dueDate.slice(0, 10) < localDate ? "Overdue" : "Due"} ${formatDateKey(task.dueDate.slice(0, 10))}`
+                      : `Created ${formatDateKey(task.createdAt.slice(0, 10))}`}
                   </time>
                   <details className="task-actions">
                     <summary className="row-menu" aria-label={`Actions for ${task.title}`}>
@@ -695,13 +759,87 @@ function App() {
             )}
           </article>
 
-          <article className="panel upcoming-panel" id="calendar">
-            <div>
-              <span className="panel-kicker">Calendar</span>
-              <h2>Upcoming</h2>
-              <p>Tasks do not have due dates yet, so your calendar is clear.</p>
+          <article className="panel upcoming-panel calendar-panel" id="calendar">
+            <header className="calendar-header">
+              <div>
+                <span className="panel-kicker">Due dates</span>
+                <h2>Calendar</h2>
+              </div>
+              <div className="calendar-month-control">
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  onClick={() => changeCalendarMonth(-1)}
+                >
+                  ‹
+                </button>
+                <strong>{calendarTitle}</strong>
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  onClick={() => changeCalendarMonth(1)}
+                >
+                  ›
+                </button>
+              </div>
+            </header>
+
+            <div className="calendar-weekdays" aria-hidden="true">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+                <span key={day}>{day}</span>
+              ))}
             </div>
-            <a href="#calendar">Open calendar <span aria-hidden="true">→</span></a>
+
+            <div className="calendar-grid" aria-label={calendarTitle}>
+              {calendarCells.map((cell, index) =>
+                cell ? (
+                  <button
+                    key={cell.dateKey}
+                    className={[
+                      "calendar-day",
+                      cell.dateKey === selectedDate ? "selected" : "",
+                      cell.dateKey === localDate ? "today" : "",
+                      cell.dueCount ? "has-due-tasks" : "",
+                    ].filter(Boolean).join(" ")}
+                    type="button"
+                    aria-label={`${formatDateKey(cell.dateKey, {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                    })}${cell.dueCount ? `, ${cell.dueCount} ${cell.dueCount === 1 ? "task" : "tasks"} due` : ""}`}
+                    aria-pressed={cell.dateKey === selectedDate}
+                    aria-current={cell.dateKey === localDate ? "date" : undefined}
+                    onClick={() => setSelectedDate(cell.dateKey)}
+                  >
+                    <span>{cell.day}</span>
+                    {cell.dueCount > 0 && (
+                      <span className="calendar-day-indicator" aria-hidden="true" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="calendar-day-spacer" key={`empty-${index}`} />
+                ),
+              )}
+            </div>
+
+            <section className="selected-date-panel" aria-live="polite">
+              <h3>{formatDateKey(selectedDate, { weekday: "long", month: "long", day: "numeric" })}</h3>
+              {selectedDateTasks.length ? (
+                <ul className="calendar-task-list">
+                  {selectedDateTasks.map((task) => (
+                    <li key={task._id}>
+                      <a href="#tasks">{task.title}</a>
+                      <span className={task.status}>
+                        {task.status === "completed" ? "Done" : "Due"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No tasks due on this date.</p>
+              )}
+            </section>
           </article>
         </aside>
       </section>
@@ -772,6 +910,14 @@ function App() {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label>
+                Due date
+                <input
+                  name="dueDate"
+                  type="date"
+                  defaultValue={editingTask?.dueDate?.slice(0, 10) ?? ""}
+                />
               </label>
               {formError && <p className="form-error" role="alert">{formError}</p>}
               <footer>

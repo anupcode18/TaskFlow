@@ -49,7 +49,10 @@ export const getTasks = async (): Promise<Task[]> => {
 };
 
 export const createTask = async (
-  task: Pick<Task, "title" | "description" | "priority"> & { project?: string | null },
+  task: Pick<Task, "title" | "description" | "priority"> & {
+    project?: string | null;
+    dueDate?: string | null;
+  },
 ): Promise<Task> => {
   const response = await fetch(API_URL, {
     method: "POST",
@@ -69,6 +72,7 @@ export const updateTask = async (
   id: string,
   updates: Partial<Pick<Task, "title" | "description" | "priority" | "status">> & {
     project?: string | null;
+    dueDate?: string | null;
   },
 ): Promise<Task> => {
   const response = await fetch(`${API_URL}/${id}`, {

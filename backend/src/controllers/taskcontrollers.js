@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 // Create a task
 export const createTask = async (req, res) => {
   try {
-    const { title, description, priority, project } = req.body ?? {};
+    const { title, description, priority, project, dueDate } = req.body ?? {};
 
     if (
       project !== undefined &&
@@ -34,6 +34,7 @@ export const createTask = async (req, res) => {
       description,
       priority,
       project: project || null,
+      dueDate: dueDate || null,
     });
     await task.populate("project", "name");
 
@@ -97,7 +98,14 @@ export const getTaskById = async (req, res) => {
 // Update a task
 export const updateTask = async (req, res) => {
   try {
-    const allowedFields = ["title", "description", "priority", "status", "project"];
+    const allowedFields = [
+      "title",
+      "description",
+      "priority",
+      "status",
+      "project",
+      "dueDate",
+    ];
 
     const updateData = Object.fromEntries(
       Object.entries(req.body ?? {}).filter(

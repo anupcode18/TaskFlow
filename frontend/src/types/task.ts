@@ -21,6 +21,7 @@ export interface Task {
   priority: TaskPriority;
   status: TaskStatus;
   project?: string | ProjectReference | null;
+  dueDate?: string | null;
   tags?: string[];
   createdAt: string;
   updatedAt: string;
