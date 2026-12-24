@@ -1,11 +1,64 @@
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
-  color: #252d3a;
-  background: #f4f6fa;
+  color: var(--text);
+  background: var(--page-bg);
+  color-scheme: light;
+  --page-bg: #f1f3f7;
+  --surface: #ffffff;
+  --surface-raised: #f7f9fd;
+  --text: #252d3a;
+  --text-strong: #1d2430;
+  --text-muted: #697386;
+  --text-subtle: #929baa;
+  --border: #edf0f5;
+  --border-strong: #dde3ec;
+  --input-bg: #ffffff;
+  --accent: #4775ef;
+  --accent-soft: #edf3ff;
+  --accent-text: #315fd1;
+  --success-bg: #dcfce7;
+  --success-text: #166534;
+  --pending-bg: #eef2f7;
+  --pending-text: #596579;
+  --priority-low-bg: #edf3ff;
+  --priority-low-text: #365da8;
+  --priority-medium-bg: #fff4ca;
+  --priority-medium-text: #80600f;
+  --priority-high-bg: #ffe7e3;
+  --priority-high-text: #943d35;
+  --panel-shadow: 0 18px 50px rgba(27, 38, 59, 0.08);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #101722;
+  --surface: #1a2432;
+  --surface-raised: #202c3d;
+  --text: #dce4ef;
+  --text-strong: #f3f6fb;
+  --text-muted: #b1bdcf;
+  --text-subtle: #94a2b7;
+  --border: #344255;
+  --border-strong: #46566d;
+  --input-bg: #141d2a;
+  --accent: #7195ff;
+  --accent-soft: #25365a;
+  --accent-text: #a9beff;
+  --success-bg: #153b2a;
+  --success-text: #86efac;
+  --pending-bg: #2a3749;
+  --pending-text: #c3cedd;
+  --priority-low-bg: #223555;
+  --priority-low-text: #b4c9ff;
+  --priority-medium-bg: #463918;
+  --priority-medium-text: #f2d783;
+  --priority-high-bg: #4b2b2c;
+  --priority-high-text: #ffb4aa;
+  --panel-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
 }
 
 * {
@@ -16,12 +69,13 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.45)),
-    #f1f3f7;
+  color: var(--text);
+  background: var(--page-bg);
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font-family: inherit;
 }

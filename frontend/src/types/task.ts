@@ -7,6 +7,8 @@ export interface Task {
   description: string;
   priority: TaskPriority;
   status: TaskStatus;
+  project?: string;
+  tags?: string[];
   createdAt: string;
   updatedAt: string;
 }

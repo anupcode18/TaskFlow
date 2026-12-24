@@ -1,35 +1,79 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createTask, getTasks, updateTask } from "./services/taskService";
+import { useTheme } from "./theme";
 import type { Task } from "./types/task";
 import "./App.css";
 
+const projects = [
+  { name: "Website Refresh", meta: "UX and engineering", progress: 78, color: "blue" },
+  { name: "Mobile Redesign", meta: "Design system", progress: 62, color: "violet" },
+  { name: "Launch Checklist", meta: "Release prep", progress: 46, color: "green" },
+];
+
+const navigation = [
+  { label: "Dashboard", href: "#dashboard" },
+  { label: "My Tasks", href: "#tasks" },
+  { label: "Projects", href: "#projects" },
+  { label: "Calendar", href: "#calendar" },
+];
+
 function App() {
+  const { theme, toggleTheme } = useTheme();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | Task["status"]>("all");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeRoute, setActiveRoute] = useState(
+    window.location.hash || "#dashboard",
+  );
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const loadTasks = async () => {
-    setLoading(true);
-    setError("");
+  const loadTasks = useCallback(async () => {
     try {
       const data = await getTasks();
       setTasks(data);
+      setError("");
     } catch (error) {
       setError("Could not load tasks");
       console.error(error);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadTasks();
+    let active = true;
+
+    const loadInitialTasks = async () => {
+      try {
+        const data = await getTasks();
+        if (active) setTasks(data);
+      } catch (error) {
+        if (active) {
+          setError("Could not load tasks");
+          console.error(error);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void loadInitialTasks();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const syncRoute = () => setActiveRoute(window.location.hash || "#dashboard");
+    window.addEventListener("hashchange", syncRoute);
+    return () => window.removeEventListener("hashchange", syncRoute);
   }, []);
 
   if (loading) {
@@ -44,7 +88,14 @@ function App() {
     return (
       <main className="app-error" role="alert">
         <p>{error}</p>
-        <button type="button" onClick={loadTasks}>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true);
+            setError("");
+            void loadTasks();
+          }}
+        >
           Try again
         </button>
       </main>
@@ -56,12 +107,26 @@ function App() {
   const completionRate = tasks.length
     ? Math.round((completedCount / tasks.length) * 100)
     : 0;
+  const now = new Date();
+  const greeting =
+    now.getHours() < 12
+      ? "Good morning"
+      : now.getHours() < 17
+        ? "Good afternoon"
+        : "Good evening";
+  const localDate = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
   const visibleTasks = tasks.filter((task) => {
     const matchesFilter = filter === "all" || task.status === filter;
+    const matchesCompleted =
+      pendingCount > 0 || !hideCompleted || task.status !== "completed";
     const matchesSearch =
       task.title.toLowerCase().includes(search.toLowerCase()) ||
       task.description.toLowerCase().includes(search.toLowerCase());
-    return matchesFilter && matchesSearch;
+    return matchesFilter && matchesCompleted && matchesSearch;
   });
 
   const handleToggleTask = async (task: Task) => {
@@ -78,7 +143,8 @@ function App() {
 
   const handleCreateTask = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const title = String(form.get("title") || "").trim();
     const description = String(form.get("description") || "").trim();
     const priority = String(form.get("priority") || "medium") as Task["priority"];
@@ -94,7 +160,7 @@ function App() {
       const created = await createTask({ title, description, priority });
       setTasks((current) => [created, ...current]);
       setModalOpen(false);
-      event.currentTarget.reset();
+      formElement.reset();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Could not add task");
     } finally {
@@ -103,9 +169,9 @@ function App() {
   };
 
   return (
-    <main className="taskflow-app">
+    <main className="taskflow-app" id="dashboard">
       <header className="topbar">
-        <a className="brand" href="#" aria-label="TaskFlow dashboard">
+        <a className="brand" href="#dashboard" aria-label="TaskElite dashboard">
           <span className="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <path d="M5 18.5 18.5 5M7.5 5H19v11.5" />
@@ -115,11 +181,16 @@ function App() {
         </a>
 
         <nav className="primary-nav" aria-label="Primary navigation">
-          <a className="active" href="#dashboard">Dashboard</a>
-          <a href="#tasks">My Tasks</a>
-          <a href="#projects">Projects</a>
-          <a href="#calendar">Calendar</a>
-          <a href="#insights">AI Insights</a>
+          {navigation.map((item) => (
+            <a
+              key={item.href}
+              className={activeRoute === item.href ? "active" : ""}
+              href={item.href}
+              aria-current={activeRoute === item.href ? "page" : undefined}
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
 
         <button
@@ -136,23 +207,21 @@ function App() {
         </button>
 
         <div className="topbar-actions">
-          <label className="filter-control">
-            <span>Filter:</span>
-            <select
-              value={filter}
-              onChange={(event) =>
-                setFilter(event.target.value as "all" | Task["status"])
-              }
-              aria-label="Filter tasks"
-            >
-              <option value="all">All</option>
-              <option value="pending">Pending</option>
-              <option value="completed">Completed</option>
-            </select>
-          </label>
+          <button
+            className="search-toggle"
+            type="button"
+            aria-label={searchOpen ? "Close search" : "Open search"}
+            aria-expanded={searchOpen}
+            onClick={() => setSearchOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="4.5" />
+              <path d="m12 12 4 4" />
+            </svg>
+          </button>
 
-          <label className="search-box">
-            <span className="sr-only">Search tasks and projects</span>
+          <label className={`search-box ${searchOpen ? "is-open" : ""}`}>
+            <span className="sr-only">Search tasks</span>
             <input
               type="search"
               placeholder="Search tasks"
@@ -165,7 +234,26 @@ function App() {
             </svg>
           </label>
 
-          <button className="icon-button" type="button" aria-label="Notifications">
+          <button
+            className="icon-button theme-toggle"
+            type="button"
+            aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+            aria-pressed={theme === "dark"}
+            onClick={toggleTheme}
+          >
+            {theme === "light" ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.2 15.1A8.3 8.3 0 0 1 8.9 3.8 8.4 8.4 0 1 0 20.2 15.1Z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+              </svg>
+            )}
+          </button>
+
+          <button className="icon-button notification-button" type="button" aria-label="Notifications">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M18 8.7a6 6 0 0 0-12 0c0 7-3 7-3 8.3h18C21 15.7 18 15.7 18 8.7Z" />
               <path d="M9.5 20h5" />
@@ -187,11 +275,17 @@ function App() {
 
       {menuOpen && (
         <nav id="mobile-navigation" className="mobile-nav" aria-label="Mobile navigation">
-          <a href="#dashboard" onClick={() => setMenuOpen(false)}>Dashboard</a>
-          <a href="#tasks" onClick={() => setMenuOpen(false)}>My Tasks</a>
-          <a href="#projects" onClick={() => setMenuOpen(false)}>Projects</a>
-          <a href="#calendar" onClick={() => setMenuOpen(false)}>Calendar</a>
-          <a href="#insights" onClick={() => setMenuOpen(false)}>AI Insights</a>
+          {navigation.map((item) => (
+            <a
+              key={item.href}
+              className={activeRoute === item.href ? "active" : ""}
+              href={item.href}
+              aria-current={activeRoute === item.href ? "page" : undefined}
+              onClick={() => setMenuOpen(false)}
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
       )}
 
@@ -200,10 +294,16 @@ function App() {
           <div className="date-context">
             <span>Today</span>
             <span aria-hidden="true">•</span>
-            <time dateTime="2026-12-24">Dec 24</time>
+            <time dateTime={localDate}>
+              {new Intl.DateTimeFormat(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              }).format(now)}
+            </time>
           </div>
-          <h1 id="dashboard-title">Good morning, Jahangir!</h1>
-          <p>{pendingCount} tasks need your attention today.</p>
+          <h1 id="dashboard-title">{greeting}, Jahangir!</h1>
+          <p>{pendingCount} pending tasks in your workspace.</p>
         </div>
 
         <div className="heading-actions">
@@ -224,30 +324,30 @@ function App() {
         <a className="kpi-card kpi-blue" href="#projects">
           <div>
             <span>Total Projects</span>
-            <strong>{Math.max(3, Math.ceil(tasks.length / 2))}</strong>
+            <strong>{projects.length}</strong>
           </div>
-          <small>3 active projects</small>
+          <small>Sample project milestones</small>
         </a>
         <a className="kpi-card kpi-violet" href="#tasks">
           <div>
             <span>Total Tasks</span>
             <strong>{tasks.length}</strong>
           </div>
-          <small>{visibleTasks.length} visible now</small>
+          <small>All tasks in this workspace</small>
         </a>
         <a className="kpi-card kpi-amber" href="#tasks">
           <div>
             <span>On Going</span>
             <strong>{pendingCount}</strong>
           </div>
-          <small>{pendingCount ? "Needs attention" : "All clear"}</small>
+          <small>Pending across this workspace</small>
         </a>
         <a className="kpi-card kpi-green" href="#tasks">
           <div>
             <span>Completed</span>
             <strong>{completedCount}</strong>
           </div>
-          <small>{completionRate}% completion</small>
+          <small>{completionRate}% of workspace tasks</small>
         </a>
       </section>
 
@@ -255,10 +355,36 @@ function App() {
         <article className="panel task-panel" id="tasks">
           <header className="panel-header">
             <div>
-              <span className="panel-kicker">Focus today</span>
+              <span className="panel-kicker">Your workspace</span>
               <h2>Active Tasks</h2>
             </div>
-            <a href="#tasks">View all</a>
+            <div className="panel-tools">
+              <label className="filter-control">
+                <span>Filter:</span>
+                <select
+                  value={filter}
+                  onChange={(event) =>
+                    setFilter(event.target.value as "all" | Task["status"])
+                  }
+                  aria-label="Filter tasks"
+                >
+                  <option value="all">All</option>
+                  <option value="pending">Pending</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </label>
+              {pendingCount === 0 && completedCount > 0 && (
+                <button
+                  className={`hide-completed ${hideCompleted ? "selected" : ""}`}
+                  type="button"
+                  aria-pressed={hideCompleted}
+                  onClick={() => setHideCompleted((hidden) => !hidden)}
+                >
+                  {hideCompleted ? "Show completed" : "Hide completed"}
+                </button>
+              )}
+              <a href="#tasks">View all</a>
+            </div>
           </header>
 
           {visibleTasks.length === 0 ? (
@@ -294,12 +420,34 @@ function App() {
                   <div className="task-copy">
                     <h3>{task.title}</h3>
                     <p>{task.description || "No description added"}</p>
+                    {(task.project || task.tags?.length) && (
+                      <div className="task-metadata">
+                        {task.project && <span className="project-tag">{task.project}</span>}
+                        {task.tags?.map((tag) => (
+                          <span className="task-tag" key={tag}>{tag}</span>
+                        ))}
+                      </div>
+                    )}
                   </div>
+                  <span className={`task-status ${task.status}`}>
+                    {task.status === "completed" ? (
+                      <>
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <path d="m3 8 3 3 7-7" />
+                        </svg>
+                        Completed
+                      </>
+                    ) : "Pending"}
+                  </span>
                   <span className={`priority priority-${task.priority}`}>
                     {task.priority}
                   </span>
-                  <time dateTime={task.updatedAt}>
-                    {task.status === "completed" ? "Completed" : "Today"}
+                  <time dateTime={task.createdAt}>
+                    Created{" "}
+                    {new Intl.DateTimeFormat(undefined, {
+                      month: "short",
+                      day: "numeric",
+                    }).format(new Date(task.createdAt))}
                   </time>
                   <button className="row-menu" type="button" aria-label={`More actions for ${task.title}`}>
                     <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -318,17 +466,13 @@ function App() {
           <article className="panel project-panel">
             <header className="panel-header">
               <div>
-                <span className="panel-kicker">This week</span>
+                <span className="panel-kicker">Sample milestones</span>
                 <h2>Project Progress</h2>
               </div>
               <a href="#projects">View all</a>
             </header>
             <div className="project-list">
-              {[
-                { name: "Website Refresh", meta: "UX and engineering", progress: 78, color: "blue" },
-                { name: "Mobile Redesign", meta: "Design system", progress: 62, color: "violet" },
-                { name: "Launch Checklist", meta: "Release prep", progress: 46, color: "green" },
-              ].map((project) => (
+              {projects.map((project) => (
                 <div className="project-item" key={project.name}>
                   <span className={`project-icon ${project.color}`} aria-hidden="true">
                     {project.name.charAt(0)}
@@ -355,13 +499,13 @@ function App() {
             </div>
           </article>
 
-          <article className="panel insight-panel" id="insights">
+          <article className="panel upcoming-panel" id="calendar">
             <div>
-              <span className="panel-kicker">AI Insight</span>
-              <h2>Keep your momentum</h2>
-              <p>You complete more tasks before noon. Protect a 45-minute focus block today.</p>
+              <span className="panel-kicker">Calendar</span>
+              <h2>Upcoming</h2>
+              <p>Tasks do not have due dates yet, so your calendar is clear.</p>
             </div>
-            <a href="#calendar">View plan <span aria-hidden="true">→</span></a>
+            <a href="#calendar">Open calendar <span aria-hidden="true">→</span></a>
           </article>
         </aside>
       </section>
